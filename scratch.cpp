@@ -1,7 +1,7 @@
 #include <cstdio>
 
-int fakeCreate(int handle) {
-    handle = 42;
+int fakeCreate(int *handle) {
+    *handle = 42;
     return 0;
 }
 
@@ -11,8 +11,8 @@ void fakeDestroy(int handle) {
 
 int main() {
     int handle = 0;
-    int res = fakeCreate(handle);
-    if (res == 0) {
+    int res = fakeCreate(&handle);
+    if (res == 1) {
         std::puts("create failed");
         return 1;
     }
