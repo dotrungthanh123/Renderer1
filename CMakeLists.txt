@@ -21,3 +21,7 @@ endif()
 add_executable(app main.cpp)
 add_executable(scratch scratch.cpp)
 target_link_libraries(app PRIVATE Vulkan::Vulkan glfw)
+
+if(NOT MSVC)
+  target_compile_options(app PRIVATE -Wall -Wextra)
+endif()
