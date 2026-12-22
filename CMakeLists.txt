@@ -18,7 +18,7 @@ if(NOT glfw3_FOUND)
   FetchContent_MakeAvailable(glfw)
 endif()
 
-add_executable(app main.cpp)
+add_executable(app main.cpp platform_glfw.cpp)
 add_executable(scratch scratch.cpp)
 target_link_libraries(app PRIVATE Vulkan::Vulkan glfw)
 

@@ -11,4 +11,4 @@ const char* const* platform_getInstanceExtensionNames(uint32_t* count); // take 
 VkResult platform_createWindowSurface(const Window* window, VkInstance instance, VkSurfaceKHR* surface);
 void platform_getFramebufferSize(const Window* window, uint32_t* width, uint32_t* height);
 void platform_pollEvents();
-bool platform_shouldWindowClose(const Window* window);
+bool platform_windowShouldClose(const Window* window);

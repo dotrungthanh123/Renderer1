@@ -1,10 +1,12 @@
 #include <vulkan/vulkan.h>
 #include <cstdio>
 #include <vector>
+#include "platform.h"
 
 int main()
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+
     VkApplicationInfo appInfo{};
     appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     appInfo.apiVersion = VK_API_VERSION_1_3;
