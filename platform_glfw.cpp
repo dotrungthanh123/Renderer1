@@ -56,5 +56,5 @@ void platform_pollEvents()
 bool platform_windowShouldClose(const Window* window)
 {
     int closeRes = glfwWindowShouldClose(window->handle);
-    return closeRes == GLFW_FALSE;
+    return closeRes == GLFW_TRUE;
 }
