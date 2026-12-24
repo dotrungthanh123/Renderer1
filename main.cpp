@@ -1,7 +1,28 @@
 #include <vulkan/vulkan.h>
 #include <cstdio>
+#include <algorithm>
+#include <iterator>
 #include <vector>
+#include <cstring>
 #include "platform.h"
+
+std::vector<VkExtensionProperties> getDeviceExtensionNames(VkPhysicalDevice device)
+{
+    uint32_t extensionPropertyCount;
+    vkEnumerateDeviceExtensionProperties(device, nullptr, &extensionPropertyCount, nullptr);
+    std::vector<VkExtensionProperties> deviceExtensionProperties(extensionPropertyCount);
+    vkEnumerateDeviceExtensionProperties(device, nullptr, &extensionPropertyCount, deviceExtensionProperties.data());
+    return deviceExtensionProperties;
+}
+
+bool doesDeviceSupportSwapchain(VkPhysicalDevice device)
+{
+    std::vector<VkExtensionProperties> deviceExtensionProperties = getDeviceExtensionNames(device);
+    for (VkExtensionProperties prop : deviceExtensionProperties)
+        if (std::strcmp(prop.extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0)
+            return true;
+    return false;
+}
 
 int main()
 {
@@ -14,7 +35,7 @@ int main()
     std::vector<const char *> layerNames = {"VK_LAYER_KHRONOS_validation"};
     uint32_t layerCount = layerNames.size();
 
-    Window* window = platform_createWindow(100, 100, "SIUU");
+    Window *window = platform_createWindow(100, 100, "SIUU");
 
     if (window == nullptr)
     {
@@ -23,8 +44,8 @@ int main()
     }
 
     uint32_t instanceExtensionNameCount;
-    const char* const* names = platform_getInstanceExtensionNames(&instanceExtensionNameCount);
-    std::vector<const char*> instanceExtensionNames(names, names + instanceExtensionNameCount);
+    const char *const *names = platform_getInstanceExtensionNames(&instanceExtensionNameCount);
+    std::vector<const char *> instanceExtensionNames(names, names + instanceExtensionNameCount);
     VkInstanceCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     info.pApplicationInfo = &appInfo;
@@ -60,6 +81,8 @@ int main()
     int famIndex = -1;
     for (VkPhysicalDevice d : devices)
     {
+        if (!doesDeviceSupportSwapchain(d))
+            continue;
         VkPhysicalDeviceProperties p;
         vkGetPhysicalDeviceProperties(d, &p);
         std::printf("GPU: %s\n", p.deviceName);
@@ -72,9 +95,9 @@ int main()
             std::printf("    %u: %u queues, %u flags\n", i, queueFams[i].queueCount, queueFams[i].queueFlags);
             VkBool32 isFamSupport = VK_FALSE;
             vkGetPhysicalDeviceSurfaceSupportKHR(d, i, surface, &isFamSupport); // suitable with surface
-            if ((queueFams[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0 && // can draw
-                isFamSupport // suitable with surface
-                )
+            if ((queueFams[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0 &&       // can draw
+                isFamSupport                                                    // suitable with surface
+            )
             {
                 famIndex = i;
                 targetGpuProp = p;
@@ -83,9 +106,7 @@ int main()
             }
         }
         if (targetGpuProp.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
-        {
             break;
-        }
     }
     VkDevice device;
     VkQueue queue;
@@ -105,10 +126,17 @@ int main()
     queueInfo.queueCount = 1;
     queueInfo.pQueuePriorities = queuePriorities;
 
+    std::vector<VkExtensionProperties> deviceProperties = getDeviceExtensionNames(targetGpu);
+    std::vector<const char *> deviceExtensionNames(deviceProperties.size());
+    std::transform(deviceProperties.begin(), deviceProperties.end(), std::back_inserter(deviceExtensionNames), [](const VkExtensionProperties &properties)
+                   { return properties.extensionName; });
+
     VkDeviceCreateInfo deviceInfo{};
     deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     deviceInfo.queueCreateInfoCount = 1;
     deviceInfo.pQueueCreateInfos = &queueInfo;
+    deviceInfo.enabledExtensionCount = deviceProperties.size();
+    deviceInfo.ppEnabledExtensionNames = deviceExtensionNames.data();
 
     VkResult res = vkCreateDevice(targetGpu, &deviceInfo, nullptr, &device);
     if (res != VK_SUCCESS)
@@ -120,7 +148,7 @@ int main()
         return 1;
     }
 
-    vkGetDeviceQueue(device, famIndex, 0, &queue);    
+    vkGetDeviceQueue(device, famIndex, 0, &queue);
 
     while (!platform_windowShouldClose(window))
     {
