@@ -1,10 +1,77 @@
 #include <vulkan/vulkan.h>
 #include <cstdio>
-#include <algorithm>
-#include <iterator>
 #include <vector>
 #include <cstring>
+#include <algorithm>
 #include "platform.h"
+
+bool getDeviceSpecifications(VkPhysicalDevice device, VkSurfaceKHR surface, VkSurfaceCapabilitiesKHR* capability, std::vector<VkSurfaceFormatKHR>* colorFormats, std::vector<VkPresentModeKHR>* presentModes)
+{
+    VkResult getCapabilityRes = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device, surface, capability);
+
+    uint32_t colorFormatCount;
+    VkResult getColorFormatRes = vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &colorFormatCount, nullptr); 
+    colorFormats->resize(colorFormatCount);
+    VkResult setColorFormatRes = vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &colorFormatCount, colorFormats->data()); 
+
+    uint32_t presentFormatCount;
+    VkResult getPresentFormatRes = vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &presentFormatCount, nullptr);
+    presentModes->resize(presentFormatCount);
+    getPresentFormatRes = vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &presentFormatCount, presentModes->data());
+    return (getCapabilityRes | getColorFormatRes | getPresentFormatRes | setColorFormatRes) == VK_SUCCESS;
+}
+
+void printSpecifications(VkSurfaceCapabilitiesKHR* capability, std::vector<VkSurfaceFormatKHR>* colorFormats, std::vector<VkPresentModeKHR>* presentModes)
+{
+    std::printf("Min image count: %u\n", capability->minImageCount);
+    std::printf("Max image count: %u\n", capability->maxImageCount);
+    std::printf("Current extent: width %u - height %u\n", capability->currentExtent.width, capability->currentExtent.height);
+    std::printf("Max image extent: width %u - height %u\n", capability->maxImageExtent.width, capability->maxImageExtent.height);
+    std::printf("Min image extent: width %u - height %u\n", capability->minImageExtent.width, capability->minImageExtent.height);
+    for (VkSurfaceFormatKHR format : *colorFormats)
+    {
+        std::printf("Format: %d, Color space: %d\n", format.format, format.colorSpace);
+    }
+    for (VkPresentModeKHR mode : *presentModes)
+    {
+        std::printf("Present mode: %d\n", mode);
+    }
+}
+
+VkExtent2D getSwapchainExtent(Window* window, VkSurfaceCapabilitiesKHR *capability)
+{
+    if (capability->currentExtent.width == 0xFFFFFFFF)
+    {
+        uint32_t frameBufferWidth, frameBufferHeight;
+        platform_getFramebufferSize(window, &frameBufferWidth, &frameBufferHeight);
+        VkExtent2D extent;
+        extent.width = std::clamp(frameBufferWidth, capability->minImageExtent.width, capability->maxImageExtent.width);
+        extent.height = std::clamp(frameBufferHeight, capability->minImageExtent.height, capability->maxImageExtent.height);
+        return extent;
+    }
+    return capability->currentExtent;
+}
+
+VkSurfaceFormatKHR getColorFormat(const std::vector<VkSurfaceFormatKHR>* colorFormats, VkFormat prefColorFormat, VkColorSpaceKHR prefColorSpace)
+{
+    for (VkSurfaceFormatKHR colorFormat : *colorFormats)
+        if (colorFormat.format == prefColorFormat && colorFormat.colorSpace == prefColorSpace)
+            return colorFormat;
+    return colorFormats->at(0);
+}
+
+VkPresentModeKHR getPresentMode(const std::vector<VkPresentModeKHR>* presentModes, VkPresentModeKHR prefPresentMode, VkPresentModeKHR fallbackMode)
+{
+    for (VkPresentModeKHR mode : *presentModes)
+        if (mode == prefPresentMode)
+            return mode;
+    return fallbackMode;
+}
+
+uint32_t getImageCount(uint32_t minImageCount, uint32_t maxImageCount)
+{
+    return (maxImageCount == 0 || minImageCount < maxImageCount) ? minImageCount + 1 : maxImageCount;
+}
 
 std::vector<VkExtensionProperties> getDeviceExtensionNames(VkPhysicalDevice device)
 {
@@ -13,6 +80,15 @@ std::vector<VkExtensionProperties> getDeviceExtensionNames(VkPhysicalDevice devi
     std::vector<VkExtensionProperties> deviceExtensionProperties(extensionPropertyCount);
     vkEnumerateDeviceExtensionProperties(device, nullptr, &extensionPropertyCount, deviceExtensionProperties.data());
     return deviceExtensionProperties;
+}
+
+std::vector<VkImage> getSwapchainImages(VkDevice device, VkSwapchainKHR swapchain)
+{
+    uint32_t swapchainImageCount;
+    vkGetSwapchainImagesKHR(device, swapchain, &swapchainImageCount, nullptr);
+    std::vector<VkImage> swapchainImages(swapchainImageCount);
+    vkGetSwapchainImagesKHR(device, swapchain, &swapchainImageCount, swapchainImages.data());
+    return swapchainImages;
 }
 
 bool doesDeviceSupportSwapchain(VkPhysicalDevice device)
@@ -92,7 +168,6 @@ int main()
         vkGetPhysicalDeviceQueueFamilyProperties(d, &famCount, queueFams.data());
         for (uint32_t i = 0; i < famCount; i++)
         {
-            std::printf("    %u: %u queues, %u flags\n", i, queueFams[i].queueCount, queueFams[i].queueFlags);
             VkBool32 isFamSupport = VK_FALSE;
             vkGetPhysicalDeviceSurfaceSupportKHR(d, i, surface, &isFamSupport); // suitable with surface
             if ((queueFams[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0 &&       // can draw
@@ -118,7 +193,6 @@ int main()
         std::printf("No gpu\n");
         return 1;
     }
-    std::printf("Gpu  %s can draw with queue family %i\n", targetGpuProp.deviceName, famIndex);
     float queuePriorities[] = {1.0f};
     VkDeviceQueueCreateInfo queueInfo{};
     queueInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
@@ -126,35 +200,96 @@ int main()
     queueInfo.queueCount = 1;
     queueInfo.pQueuePriorities = queuePriorities;
 
-    std::vector<VkExtensionProperties> deviceProperties = getDeviceExtensionNames(targetGpu);
-    std::vector<const char *> deviceExtensionNames(deviceProperties.size());
-    std::transform(deviceProperties.begin(), deviceProperties.end(), std::back_inserter(deviceExtensionNames), [](const VkExtensionProperties &properties)
-                   { return properties.extensionName; });
+    std::vector<const char*> enabledExtensionNames = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 
     VkDeviceCreateInfo deviceInfo{};
     deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     deviceInfo.queueCreateInfoCount = 1;
     deviceInfo.pQueueCreateInfos = &queueInfo;
-    deviceInfo.enabledExtensionCount = deviceProperties.size();
-    deviceInfo.ppEnabledExtensionNames = deviceExtensionNames.data();
+    deviceInfo.enabledExtensionCount = enabledExtensionNames.size();
+    deviceInfo.ppEnabledExtensionNames = enabledExtensionNames.data();
 
-    VkResult res = vkCreateDevice(targetGpu, &deviceInfo, nullptr, &device);
-    if (res != VK_SUCCESS)
+    VkResult createDeviceRes = vkCreateDevice(targetGpu, &deviceInfo, nullptr, &device);
+    if (createDeviceRes != VK_SUCCESS)
     {
         vkDestroySurfaceKHR(instance, surface, nullptr);
         platform_destroyWindow(window);
         vkDestroyInstance(instance, nullptr);
-        std::printf("vkCreate error code %d\n", res);
+        std::printf("vkCreate error code %d\n", createDeviceRes);
         return 1;
     }
 
     vkGetDeviceQueue(device, famIndex, 0, &queue);
+
+    VkSurfaceCapabilitiesKHR capability;
+    std::vector<VkSurfaceFormatKHR> colorFormats;
+    std::vector<VkPresentModeKHR> presentModes;
+    bool getSpecRes = getDeviceSpecifications(targetGpu, surface, &capability, &colorFormats, &presentModes);
+    if (getSpecRes)
+    {
+        printSpecifications(&capability, &colorFormats, &presentModes);
+    } else
+    {
+        // cleanup
+        return 1;
+    }
+    VkExtent2D swapchainExtent = getSwapchainExtent(window, &capability);
+
+    VkSurfaceFormatKHR colorFormat = getColorFormat(&colorFormats, VK_FORMAT_B8G8R8A8_SRGB, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR);
+    VkPresentModeKHR presentMode = getPresentMode(&presentModes, VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_FIFO_KHR);
+    uint32_t imageCount = getImageCount(capability.minImageCount, capability.maxImageCount);
+
+    VkSwapchainCreateInfoKHR swapchainInfo{};
+    swapchainInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
+    swapchainInfo.imageArrayLayers = 1; // one picture per image
+    swapchainInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; // one queue family using the images at a time
+    swapchainInfo.preTransform = capability.currentTransform; // not rotate picture
+    swapchainInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR; // window is not see through
+    swapchainInfo.clipped = VK_TRUE; // pixes behind other windows aren't drawn
+    swapchainInfo.oldSwapchain = VK_NULL_HANDLE; // previous swapchain if this is created due to window resizing
+    swapchainInfo.surface = surface;
+    swapchainInfo.minImageCount = imageCount;
+    swapchainInfo.imageFormat = colorFormat.format;
+    swapchainInfo.imageColorSpace = colorFormat.colorSpace;
+    swapchainInfo.presentMode = presentMode;
+    swapchainInfo.imageExtent = swapchainExtent;
+    swapchainInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+
+    VkSwapchainKHR swapchain;
+    VkResult createSwapchainRes = vkCreateSwapchainKHR(device, &swapchainInfo, nullptr, &swapchain);
+    if (createSwapchainRes != VK_SUCCESS)
+        return 1;
+
+    std::vector<VkImage> swapchainImages = getSwapchainImages(device, swapchain);
+
+    VkCommandPoolCreateInfo commandPoolCreateInfo{};
+    commandPoolCreateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    commandPoolCreateInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    commandPoolCreateInfo.queueFamilyIndex = famIndex;
+
+    VkCommandPool commandPool;
+    VkResult createCommandPoolRes =  vkCreateCommandPool(device, &commandPoolCreateInfo, nullptr, &commandPool);
+    if (createCommandPoolRes != VK_SUCCESS)
+        return 1;
+
+    std::vector<VkCommandBuffer> commandBuffer(1);
+    VkCommandBufferAllocateInfo commandBufferAllocateInfo{};
+    commandBufferAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    commandBufferAllocateInfo.commandPool = commandPool;
+    commandBufferAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    commandBufferAllocateInfo.commandBufferCount = 1;
+
+    VkResult allocateBufferRes = vkAllocateCommandBuffers(device, &commandBufferAllocateInfo, commandBuffer.data());
+    if (allocateBufferRes != VK_SUCCESS)
+        return 1;
 
     while (!platform_windowShouldClose(window))
     {
         platform_pollEvents();
     }
 
+    vkDestroyCommandPool(device, commandPool, nullptr);
+    vkDestroySwapchainKHR(device, swapchain, nullptr);
     vkDestroyDevice(device, nullptr);
     vkDestroySurfaceKHR(instance, surface, nullptr);
     platform_destroyWindow(window);
