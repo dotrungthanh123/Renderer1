@@ -5,14 +5,14 @@
 #include <algorithm>
 #include "platform.h"
 
-bool getDeviceSpecifications(VkPhysicalDevice device, VkSurfaceKHR surface, VkSurfaceCapabilitiesKHR* capability, std::vector<VkSurfaceFormatKHR>* colorFormats, std::vector<VkPresentModeKHR>* presentModes)
+bool getDeviceSpecifications(VkPhysicalDevice device, VkSurfaceKHR surface, VkSurfaceCapabilitiesKHR *capability, std::vector<VkSurfaceFormatKHR> *colorFormats, std::vector<VkPresentModeKHR> *presentModes)
 {
     VkResult getCapabilityRes = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device, surface, capability);
 
     uint32_t colorFormatCount;
-    VkResult getColorFormatRes = vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &colorFormatCount, nullptr); 
+    VkResult getColorFormatRes = vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &colorFormatCount, nullptr);
     colorFormats->resize(colorFormatCount);
-    VkResult setColorFormatRes = vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &colorFormatCount, colorFormats->data()); 
+    VkResult setColorFormatRes = vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &colorFormatCount, colorFormats->data());
 
     uint32_t presentFormatCount;
     VkResult getPresentFormatRes = vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &presentFormatCount, nullptr);
@@ -21,7 +21,7 @@ bool getDeviceSpecifications(VkPhysicalDevice device, VkSurfaceKHR surface, VkSu
     return (getCapabilityRes | getColorFormatRes | getPresentFormatRes | setColorFormatRes) == VK_SUCCESS;
 }
 
-void printSpecifications(VkSurfaceCapabilitiesKHR* capability, std::vector<VkSurfaceFormatKHR>* colorFormats, std::vector<VkPresentModeKHR>* presentModes)
+void printSpecifications(VkSurfaceCapabilitiesKHR *capability, std::vector<VkSurfaceFormatKHR> *colorFormats, std::vector<VkPresentModeKHR> *presentModes)
 {
     std::printf("Min image count: %u\n", capability->minImageCount);
     std::printf("Max image count: %u\n", capability->maxImageCount);
@@ -38,7 +38,7 @@ void printSpecifications(VkSurfaceCapabilitiesKHR* capability, std::vector<VkSur
     }
 }
 
-VkExtent2D getSwapchainExtent(Window* window, VkSurfaceCapabilitiesKHR *capability)
+VkExtent2D getSwapchainExtent(Window *window, VkSurfaceCapabilitiesKHR *capability)
 {
     if (capability->currentExtent.width == 0xFFFFFFFF)
     {
@@ -52,7 +52,7 @@ VkExtent2D getSwapchainExtent(Window* window, VkSurfaceCapabilitiesKHR *capabili
     return capability->currentExtent;
 }
 
-VkSurfaceFormatKHR getColorFormat(const std::vector<VkSurfaceFormatKHR>* colorFormats, VkFormat prefColorFormat, VkColorSpaceKHR prefColorSpace)
+VkSurfaceFormatKHR getColorFormat(const std::vector<VkSurfaceFormatKHR> *colorFormats, VkFormat prefColorFormat, VkColorSpaceKHR prefColorSpace)
 {
     for (VkSurfaceFormatKHR colorFormat : *colorFormats)
         if (colorFormat.format == prefColorFormat && colorFormat.colorSpace == prefColorSpace)
@@ -60,7 +60,7 @@ VkSurfaceFormatKHR getColorFormat(const std::vector<VkSurfaceFormatKHR>* colorFo
     return colorFormats->at(0);
 }
 
-VkPresentModeKHR getPresentMode(const std::vector<VkPresentModeKHR>* presentModes, VkPresentModeKHR prefPresentMode, VkPresentModeKHR fallbackMode)
+VkPresentModeKHR getPresentMode(const std::vector<VkPresentModeKHR> *presentModes, VkPresentModeKHR prefPresentMode, VkPresentModeKHR fallbackMode)
 {
     for (VkPresentModeKHR mode : *presentModes)
         if (mode == prefPresentMode)
@@ -200,16 +200,16 @@ int main()
     queueInfo.queueCount = 1;
     queueInfo.pQueuePriorities = queuePriorities;
 
-    std::vector<const char*> enabledExtensionNames = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    std::vector<const char *> enabledExtensionNames = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 
-    VkDeviceCreateInfo deviceInfo{};
-    deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-    deviceInfo.queueCreateInfoCount = 1;
-    deviceInfo.pQueueCreateInfos = &queueInfo;
-    deviceInfo.enabledExtensionCount = enabledExtensionNames.size();
-    deviceInfo.ppEnabledExtensionNames = enabledExtensionNames.data();
+    VkDeviceCreateInfo deviceCreateInfo{};
+    deviceCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+    deviceCreateInfo.queueCreateInfoCount = 1;
+    deviceCreateInfo.pQueueCreateInfos = &queueInfo;
+    deviceCreateInfo.enabledExtensionCount = enabledExtensionNames.size();
+    deviceCreateInfo.ppEnabledExtensionNames = enabledExtensionNames.data();
 
-    VkResult createDeviceRes = vkCreateDevice(targetGpu, &deviceInfo, nullptr, &device);
+    VkResult createDeviceRes = vkCreateDevice(targetGpu, &deviceCreateInfo, nullptr, &device);
     if (createDeviceRes != VK_SUCCESS)
     {
         vkDestroySurfaceKHR(instance, surface, nullptr);
@@ -228,7 +228,8 @@ int main()
     if (getSpecRes)
     {
         printSpecifications(&capability, &colorFormats, &presentModes);
-    } else
+    }
+    else
     {
         // cleanup
         return 1;
@@ -241,12 +242,12 @@ int main()
 
     VkSwapchainCreateInfoKHR swapchainInfo{};
     swapchainInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
-    swapchainInfo.imageArrayLayers = 1; // one picture per image
-    swapchainInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; // one queue family using the images at a time
-    swapchainInfo.preTransform = capability.currentTransform; // not rotate picture
+    swapchainInfo.imageArrayLayers = 1;                               // one picture per image
+    swapchainInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;       // one queue family using the images at a time
+    swapchainInfo.preTransform = capability.currentTransform;         // not rotate picture
     swapchainInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR; // window is not see through
-    swapchainInfo.clipped = VK_TRUE; // pixes behind other windows aren't drawn
-    swapchainInfo.oldSwapchain = VK_NULL_HANDLE; // previous swapchain if this is created due to window resizing
+    swapchainInfo.clipped = VK_TRUE;                                  // pixes behind other windows aren't drawn
+    swapchainInfo.oldSwapchain = VK_NULL_HANDLE;                      // previous swapchain if this is created due to window resizing
     swapchainInfo.surface = surface;
     swapchainInfo.minImageCount = imageCount;
     swapchainInfo.imageFormat = colorFormat.format;
@@ -268,25 +269,59 @@ int main()
     commandPoolCreateInfo.queueFamilyIndex = famIndex;
 
     VkCommandPool commandPool;
-    VkResult createCommandPoolRes =  vkCreateCommandPool(device, &commandPoolCreateInfo, nullptr, &commandPool);
+    VkResult createCommandPoolRes = vkCreateCommandPool(device, &commandPoolCreateInfo, nullptr, &commandPool);
     if (createCommandPoolRes != VK_SUCCESS)
         return 1;
 
-    std::vector<VkCommandBuffer> commandBuffer(1);
+    std::vector<VkCommandBuffer> commandBuffers(1);
     VkCommandBufferAllocateInfo commandBufferAllocateInfo{};
     commandBufferAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     commandBufferAllocateInfo.commandPool = commandPool;
     commandBufferAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     commandBufferAllocateInfo.commandBufferCount = 1;
 
-    VkResult allocateBufferRes = vkAllocateCommandBuffers(device, &commandBufferAllocateInfo, commandBuffer.data());
+    VkResult allocateBufferRes = vkAllocateCommandBuffers(device, &commandBufferAllocateInfo, commandBuffers.data());
     if (allocateBufferRes != VK_SUCCESS)
+        return 1;
+
+    VkFenceCreateInfo fenceCreateInfo{};
+    fenceCreateInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    fenceCreateInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+    VkFence fence;
+    VkResult fenceCreateRes = vkCreateFence(device, &fenceCreateInfo, nullptr, &fence);
+    if (fenceCreateRes != VK_SUCCESS)
         return 1;
 
     while (!platform_windowShouldClose(window))
     {
         platform_pollEvents();
+
+        vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
+        vkResetFences(device, 1, &fence);
+
+        VkCommandBufferBeginInfo commandBufferBeginInfo{};
+        commandBufferBeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        commandBufferBeginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        VkResult beginCommandBufferRes = vkBeginCommandBuffer(commandBuffers[0], &commandBufferBeginInfo);
+        if (beginCommandBufferRes != VK_SUCCESS)
+            return 1;
+
+        VkResult endCommandBufferRes = vkEndCommandBuffer(commandBuffers[0]);
+        if (endCommandBufferRes != VK_SUCCESS)
+            return 1;
+
+        VkSubmitInfo submitInfo{};
+        submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submitInfo.commandBufferCount = 1;
+        submitInfo.pCommandBuffers = commandBuffers.data();
+
+        VkResult queueSubmitRes = vkQueueSubmit(queue, 1, &submitInfo, fence);
+        if (queueSubmitRes != VK_SUCCESS)
+            return 1;
     }
+
+    vkDeviceWaitIdle(device);
+    vkDestroyFence(device, fence, nullptr);
 
     vkDestroyCommandPool(device, commandPool, nullptr);
     vkDestroySwapchainKHR(device, swapchain, nullptr);
