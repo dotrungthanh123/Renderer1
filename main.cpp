@@ -292,12 +292,24 @@ int main()
     if (fenceCreateRes != VK_SUCCESS)
         return 1;
 
+    VkSemaphoreCreateInfo semaphoreCreateInfo{};
+    semaphoreCreateInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    VkSemaphore acquireImageSemaphore;
+    vkCreateSemaphore(device, &semaphoreCreateInfo, nullptr, &acquireImageSemaphore);
+
+    std::vector<VkSemaphore> queueSubmitSemaphores(swapchainImages.size());
+    for (size_t i = 0; i < swapchainImages.size(); i++)
+        vkCreateSemaphore(device, &semaphoreCreateInfo, nullptr, &queueSubmitSemaphores.at(i));
+
     while (!platform_windowShouldClose(window))
     {
         platform_pollEvents();
 
         vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
         vkResetFences(device, 1, &fence);
+
+        uint32_t acquireImageIndex;
+        vkAcquireNextImageKHR(device, swapchain, UINT64_MAX, acquireImageSemaphore, VK_NULL_HANDLE, &acquireImageIndex);
 
         VkCommandBufferBeginInfo commandBufferBeginInfo{};
         commandBufferBeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -311,17 +323,36 @@ int main()
             return 1;
 
         VkSubmitInfo submitInfo{};
+        VkPipelineStageFlags pipelineStageFlag = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
         submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
         submitInfo.commandBufferCount = 1;
         submitInfo.pCommandBuffers = commandBuffers.data();
+        submitInfo.waitSemaphoreCount = 1;
+        submitInfo.pWaitSemaphores = &acquireImageSemaphore;
+        submitInfo.pWaitDstStageMask = &pipelineStageFlag;
+        submitInfo.signalSemaphoreCount = 1;
+        submitInfo.pSignalSemaphores = &queueSubmitSemaphores.at(acquireImageIndex);
 
         VkResult queueSubmitRes = vkQueueSubmit(queue, 1, &submitInfo, fence);
         if (queueSubmitRes != VK_SUCCESS)
             return 1;
+        
+        VkPresentInfoKHR queuePresentInfo{};
+        queuePresentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+        queuePresentInfo.waitSemaphoreCount = 1;
+        queuePresentInfo.pWaitSemaphores = &queueSubmitSemaphores.at(acquireImageIndex);
+        queuePresentInfo.swapchainCount = 1;
+        queuePresentInfo.pSwapchains = &swapchain;
+        queuePresentInfo.pImageIndices = &acquireImageIndex;
+
+        vkQueuePresentKHR(queue, &queuePresentInfo);
     }
 
     vkDeviceWaitIdle(device);
     vkDestroyFence(device, fence, nullptr);
+    vkDestroySemaphore(device, acquireImageSemaphore, nullptr);
+    for (VkSemaphore semaphore : queueSubmitSemaphores)
+        vkDestroySemaphore(device, semaphore, nullptr);
 
     vkDestroyCommandPool(device, commandPool, nullptr);
     vkDestroySwapchainKHR(device, swapchain, nullptr);
