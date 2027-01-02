@@ -4,6 +4,9 @@ project(vk_renderer CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Write build/compile_commands.json so the editor sees the real compiler flags.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 find_package(Vulkan REQUIRED COMPONENTS glslc)
 
 # Use an installed GLFW if there is one, otherwise download it.
